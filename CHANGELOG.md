@@ -11,4 +11,4 @@ All notable changes to these actions are documented here. The format follows
   or the Serverless Registry and export credentials.
 - `publish`: create-or-upgrade an app in the Sunmi App Store, with outputs and a job summary.
 - `sync-listing`: update the store listing from `sunmi.toml`.
-- `audit`: show audit status or wait for an audit result.
+- `audit`: show the current audit status (no polling).

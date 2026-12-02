@@ -6,9 +6,9 @@ GitHub Actions for publishing Android apps to the **Sunmi App Store**. They use 
 | Action | Purpose |
 |---|---|
 | `kduma-autoid/sunmi-cli-action@v1` (same as `/setup@v1`) | install `sunmi`, optionally export credentials |
-| `kduma-autoid/sunmi-cli-action/publish@v1` | create the app or upload a new version from `sunmi.toml`, optionally wait for the audit |
+| `kduma-autoid/sunmi-cli-action/publish@v1` | create the app or upload a new version from `sunmi.toml` |
 | `kduma-autoid/sunmi-cli-action/sync-listing@v1` | update the listing (introduction, icon, screenshots, translations) |
-| `kduma-autoid/sunmi-cli-action/audit@v1` | show audit status or wait for an audit result |
+| `kduma-autoid/sunmi-cli-action/audit@v1` | show the current audit status |
 
 `publish`, `sync-listing` and `audit` install the CLI themselves when `sunmi` is not on `PATH`.
 They download it from [GitHub releases](https://github.com/kduma-autoid/rs-sunmi-cli/releases) by default.
@@ -48,11 +48,34 @@ jobs:
           app-key: ${{ secrets.SUNMI_APP_KEY }}
           apk: app/build/outputs/apk/release/app-release.apk
           update-content-file: CHANGELOG-latest.md
-          wait: true
-          wait-timeout: 4h
 
-      - run: echo "Published ${{ steps.sunmi.outputs.version-name }} — audit ${{ steps.sunmi.outputs.audit-status }}"
+      - run: echo "Submitted ${{ steps.sunmi.outputs.version-name }} for review"
 ```
+
+`publish` submits the version and finishes. Sunmi reviews are done by people and can take hours.
+Holding a runner until the review ends would only burn CI minutes, so the actions never wait.
+Check the result later, for example with a scheduled workflow:
+
+```yaml
+name: Sunmi review status
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - id: audit
+        uses: kduma-autoid/sunmi-cli-action/audit@v1
+        with:
+          app-id: ${{ secrets.SUNMI_APP_ID }}
+          app-key: ${{ secrets.SUNMI_APP_KEY }}
+          packages: com.example.app
+```
+
+Alternatively, set `notify-url` (or `notify_url` in `sunmi.toml`), and Sunmi will call your endpoint with the audit result.
 
 The app is described by a `sunmi.toml` manifest in the repository. See the
 [CLI documentation](https://github.com/kduma-autoid/rs-sunmi-cli#the-manifest) and the
@@ -136,8 +159,6 @@ Outputs: `version`, `path`.
 | `gray-msn` | | gray MSNs, comma or newline separated |
 | `gray-percent` | | gray percentage (percentage mode) |
 | `notify-url` | | audit callback URL |
-| `wait` | `false` | wait for the audit; the step fails when rejected or timed out |
-| `wait-timeout` / `wait-interval` | `2h` / `60s` | |
 | `dry-run` | `false` | print the plan, upload nothing |
 | `args` | | extra CLI arguments, one per line |
 | `app-id`, `app-key`, `pond` | | credentials and store pool |
@@ -151,7 +172,6 @@ Outputs:
 - `version-code`
 - `version-name`
 - `apk-uuid`
-- `audit-status` (`approved` / `rejected` / `timeout`)
 - `result` (JSON)
 
 ### `sync-listing`
@@ -162,13 +182,15 @@ Inputs: `manifest`, `notify-url`, `dry-run`, plus credentials and installation i
 
 | Input | Default | Description |
 |---|---|---|
-| `packages` | | package names, comma or newline separated (exactly one with `wait`) |
-| `wait` | `false` | wait for the audit result |
-| `type` | `upgrade` | `new-app`, `upgrade`, `detail` or `any` |
-| `version-code` | | with `wait`: require this version to be live |
-| `timeout` / `interval` | `2h` / `60s` | |
+| `packages` | | package names, comma or newline separated |
 
-Outputs: `status` (with `wait`), `result` (JSON).
+The action prints a table and checks once; it does not wait.
+
+Outputs: `result`, the JSON returned by `getAuditResult`. Per package, it holds `ResultList[]` with:
+
+- `audit_state`: 0 pending, 1 approved, 2 rejected
+- `audit_type`: 1 new app, 2 upgrade, 3 detail
+- `audit_result`: the reviewer comment
 
 ## Development
 

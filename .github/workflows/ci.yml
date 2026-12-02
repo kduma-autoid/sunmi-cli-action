@@ -50,31 +50,31 @@ jobs:
           deployment: gray
           gray-msn: |
             MSN1, MSN2
-          wait: true
       - name: Check publish outputs and arguments
         shell: bash
         env:
           ACTION: ${{ steps.publish.outputs.action }}
           VERSION_CODE: ${{ steps.publish.outputs.version-code }}
-          AUDIT: ${{ steps.publish.outputs.audit-status }}
         run: |
           set -x
           test "$ACTION" = upgrade
           test "$VERSION_CODE" = 5
-          test "$AUDIT" = approved
           grep -q -- '--apk app.apk --deployment gray' "$SUNMI_STUB_LOG"
-          grep -q -- '--gray-msn MSN1 --gray-msn MSN2 --wait' "$SUNMI_STUB_LOG"
+          grep -q -- '--gray-msn MSN1 --gray-msn MSN2$' "$SUNMI_STUB_LOG"
+          if grep -q -- '--wait' "$SUNMI_STUB_LOG"; then echo "publish must not wait"; exit 1; fi
           grep -q 'SUNMI_APP_ID=test-id' "$SUNMI_STUB_LOG"
       - name: audit
         id: audit
         uses: ./audit
         with:
-          packages: com.example.app
-          wait: true
-          version-code: "5"
+          packages: com.example.app, com.example.other
       - name: Check audit output
         shell: bash
-        run: test "${{ steps.audit.outputs.status }}" = approved
+        env:
+          RESULT: ${{ steps.audit.outputs.result }}
+        run: |
+          test "$(jq -r '.[0].package_name' <<<"$RESULT")" = com.example.app
+          grep -q -- 'audit status com.example.app com.example.other' "$SUNMI_STUB_LOG"
       - name: sync-listing
         uses: ./sync-listing
         with:

@@ -9,9 +9,7 @@ set -euo pipefail
 case "$*" in
   --version) echo "sunmi 0.0.0-stub" ;;
   *"appstore publish"*)
-    echo '{"action":"upgrade","status":"submitted","package_name":"com.example.app","version_code":5,"version_name":"1.1","apk_uuid":"uuid-1","audit":"approved"}' ;;
-  *"audit wait"*)
-    echo '{"package_name":"com.example.app","audit":"approved"}' ;;
+    echo '{"action":"upgrade","status":"submitted","package_name":"com.example.app","version_code":5,"version_name":"1.1","apk_uuid":"uuid-1"}' ;;
   *"audit status"*)
     echo '[{"package_name":"com.example.app","ResultList":[]}]' ;;
   *"sync-listing"*)

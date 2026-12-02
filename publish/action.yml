@@ -1,7 +1,7 @@
 name: Sunmi App Store publish
 description: >-
   Publish an Android app to the Sunmi App Store: create it from sunmi.toml when it does not
-  exist yet, otherwise upload the APK as a new version; optionally wait for the audit.
+  exist yet, otherwise upload the APK as a new version. It does not wait for the review.
 author: kduma-autoid
 branding:
   icon: upload-cloud
@@ -44,18 +44,6 @@ inputs:
     description: "Audit result callback URL."
     required: false
     default: ""
-  wait:
-    description: "Wait for the audit result (fails the step when rejected)."
-    required: false
-    default: "false"
-  wait-timeout:
-    description: "Maximum time to wait, e.g. 2h."
-    required: false
-    default: 2h
-  wait-interval:
-    description: "Polling interval while waiting."
-    required: false
-    default: 60s
   dry-run:
     description: "Validate and print the plan without uploading anything."
     required: false
@@ -121,9 +109,6 @@ outputs:
   apk-uuid:
     description: "Resource UUID of the uploaded APK."
     value: ${{ steps.publish.outputs.apk-uuid }}
-  audit-status:
-    description: "`approved`, `rejected` or `timeout` with `wait`; empty otherwise."
-    value: ${{ steps.publish.outputs.audit-status }}
   result:
     description: "Full JSON result of the CLI."
     value: ${{ steps.publish.outputs.result }}
@@ -169,9 +154,6 @@ runs:
         INPUT_GRAY_PERCENT: ${{ inputs.gray-percent }}
         INPUT_NOTIFY_URL: ${{ inputs.notify-url }}
         INPUT_POND: ${{ inputs.pond }}
-        INPUT_WAIT: ${{ inputs.wait }}
-        INPUT_WAIT_TIMEOUT: ${{ inputs.wait-timeout }}
-        INPUT_WAIT_INTERVAL: ${{ inputs.wait-interval }}
         INPUT_DRY_RUN: ${{ inputs.dry-run }}
         INPUT_ARGS: ${{ inputs.args }}
       run: bash "$SUNMI_ACTION_PATH/../scripts/action-publish.sh"

@@ -16,9 +16,6 @@ args=(--json appstore publish --manifest "$INPUT_MANIFEST")
 while IFS= read -r msn; do
   args+=(--gray-msn "$msn")
 done < <(split_list "${INPUT_GRAY_MSN:-}")
-if [[ "${INPUT_WAIT:-false}" == "true" ]]; then
-  args+=(--wait --wait-timeout "${INPUT_WAIT_TIMEOUT:-2h}" --wait-interval "${INPUT_WAIT_INTERVAL:-60s}")
-fi
 [[ "${INPUT_DRY_RUN:-false}" == "true" ]] && args+=(--dry-run)
 while IFS= read -r extra; do
   [[ -n "$extra" ]] && args+=("$extra")
@@ -38,7 +35,6 @@ if [[ "${INPUT_DRY_RUN:-false}" != "true" ]] && jq -e . "$out" >/dev/null 2>&1; 
   set_output version-code "$(field version_code)"
   set_output version-name "$(field version_name)"
   set_output apk-uuid "$(field apk_uuid)"
-  set_output audit-status "$(field audit)"
   set_output result "$(jq -c . "$out")"
   {
     echo "### Sunmi App Store"
@@ -49,7 +45,8 @@ if [[ "${INPUT_DRY_RUN:-false}" != "true" ]] && jq -e . "$out" >/dev/null 2>&1; 
     echo "| Package | \`$(field package_name)\` |"
     echo "| Version | $(field version_name) ($(field version_code)) |"
     echo "| Status | $(field status) |"
-    if [[ -n "$(field audit)" ]]; then echo "| Audit | $(field audit) $(field audit_comment) |"; fi
+    echo ""
+    echo "The version is now in Sunmi review. Check it with \`sunmi appstore audit status $(field package_name)\` or the \`audit\` action."
   } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 fi
 exit "$code"

@@ -1,7 +1,7 @@
 name: Sunmi App Store audit
 description: >-
-  Show the audit status of Sunmi App Store apps or wait until an audit finishes
-  (the step fails when the audit is rejected or times out).
+  Show the current audit status of Sunmi App Store apps. It checks once and does not
+  wait: Sunmi reviews can take hours, so poll from a scheduled workflow instead.
 author: kduma-autoid
 branding:
   icon: check-circle
@@ -9,28 +9,8 @@ branding:
 
 inputs:
   packages:
-    description: "Package names, comma or newline separated (one package with `wait`)."
+    description: "Package names, comma or newline separated."
     required: true
-  wait:
-    description: "Wait for the audit result."
-    required: false
-    default: "false"
-  type:
-    description: "Audit type to wait for: new-app, upgrade, detail or any."
-    required: false
-    default: upgrade
-  version-code:
-    description: "With `wait` and type upgrade: require this version code to be live."
-    required: false
-    default: ""
-  timeout:
-    description: "Maximum time to wait."
-    required: false
-    default: 2h
-  interval:
-    description: "Polling interval."
-    required: false
-    default: 60s
   app-id:
     description: "Sunmi OpenAPI App ID (default: SUNMI_APP_ID from the environment, e.g. set by the setup action)."
     required: false
@@ -73,9 +53,6 @@ inputs:
     default: ${{ github.token }}
 
 outputs:
-  status:
-    description: "With `wait`: approved, rejected or timeout."
-    value: ${{ steps.audit.outputs.status }}
   result:
     description: "JSON result of the CLI."
     value: ${{ steps.audit.outputs.result }}
@@ -112,11 +89,6 @@ runs:
         SUNMI_APP_ID_INPUT: ${{ inputs.app-id }}
         SUNMI_APP_KEY_INPUT: ${{ inputs.app-key }}
         INPUT_PACKAGES: ${{ inputs.packages }}
-        INPUT_WAIT: ${{ inputs.wait }}
-        INPUT_TYPE: ${{ inputs.type }}
-        INPUT_VERSION_CODE: ${{ inputs.version-code }}
-        INPUT_TIMEOUT: ${{ inputs.timeout }}
-        INPUT_INTERVAL: ${{ inputs.interval }}
         INPUT_POND: ${{ inputs.pond }}
       run: |
         # shellcheck disable=SC1091
@@ -126,19 +98,6 @@ runs:
         pond=()
         [[ -n "$INPUT_POND" ]] && pond=(--pond "$INPUT_POND")
         out="$RUNNER_TEMP/sunmi-audit.json"
-        if [[ "$INPUT_WAIT" == "true" ]]; then
-          [[ ${#pkgs[@]} -eq 1 ]] || { echo "::error::wait needs exactly one package"; exit 1; }
-          args=(--json appstore audit wait "${pkgs[0]}" --type "$INPUT_TYPE" --timeout "$INPUT_TIMEOUT" --interval "$INPUT_INTERVAL" "${pond[@]}")
-          [[ -n "$INPUT_VERSION_CODE" ]] && args+=(--version-code "$INPUT_VERSION_CODE")
-          set +e
-          sunmi "${args[@]}" > "$out"
-          code=$?
-          set -e
-          cat "$out"
-          set_output status "$(jq -r '.audit // empty' "$out" 2>/dev/null || true)"
-          set_output result "$(jq -c . "$out" 2>/dev/null || true)"
-          exit "$code"
-        fi
         sunmi appstore audit status "${pkgs[@]}" "${pond[@]}"
         sunmi --json appstore audit status "${pkgs[@]}" "${pond[@]}" > "$out"
         set_output result "$(jq -c . "$out")"
