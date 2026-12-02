@@ -1,0 +1,67 @@
+name: Release
+
+# Tag a new version of the actions, move the major tag (v1) and create a GitHub release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Compute version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          last="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)"
+          last="${last:-v0.0.0}"
+          IFS=. read -r major minor patch <<<"${last#v}"
+          case "$BUMP" in
+            major) major=$((major + 1)); minor=0; patch=0 ;;
+            minor) minor=$((minor + 1)); patch=0 ;;
+            patch) patch=$((patch + 1)) ;;
+          esac
+          # The first release is v1.0.0.
+          [[ "$major" -eq 0 ]] && { major=1; minor=0; patch=0; }
+          version="${major}.${minor}.${patch}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "major=v${major}" >> "$GITHUB_OUTPUT"
+      - name: Update changelog, commit and tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          MAJOR: ${{ steps.version.outputs.major }}
+        run: |
+          today="$(date -u +%Y-%m-%d)"
+          sed -i -E "s/^## \[Unreleased\]/## [Unreleased]\n\n## [${VERSION}] - ${today}/" CHANGELOG.md
+          awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {f=1; next} f && /^## \[/ {exit} f {print}' CHANGELOG.md | sed -e '/./,$!d' > notes.md
+          [[ -s notes.md ]] || echo "Release v${VERSION}" > notes.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "chore(release): v${VERSION}"
+          git tag -a "v${VERSION}" -m "v${VERSION}"
+          git tag -fa "${MAJOR}" -m "${MAJOR} → v${VERSION}"
+          git push origin "HEAD:${GITHUB_REF_NAME}" "refs/tags/v${VERSION}"
+          git push -f origin "refs/tags/${MAJOR}"
+      - uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: v${{ steps.version.outputs.version }}
+          body_path: notes.md

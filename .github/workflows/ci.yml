@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          ./actionlint -color
+      - name: shellcheck
+        run: shellcheck scripts/*.sh tests/*.sh
+
+  stubbed:
+    name: Actions with a stubbed CLI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Put the stub CLI on PATH
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/stub"
+          cp tests/sunmi-stub.sh "$RUNNER_TEMP/stub/sunmi"
+          chmod +x "$RUNNER_TEMP/stub/sunmi"
+          echo "$RUNNER_TEMP/stub" >> "$GITHUB_PATH"
+          echo "SUNMI_STUB_LOG=$RUNNER_TEMP/stub.log" >> "$GITHUB_ENV"
+      - name: publish
+        id: publish
+        uses: ./publish
+        with:
+          app-id: test-id
+          app-key: test-key
+          apk: app.apk
+          deployment: gray
+          gray-msn: |
+            MSN1, MSN2
+          wait: true
+      - name: Check publish outputs and arguments
+        shell: bash
+        env:
+          ACTION: ${{ steps.publish.outputs.action }}
+          VERSION_CODE: ${{ steps.publish.outputs.version-code }}
+          AUDIT: ${{ steps.publish.outputs.audit-status }}
+        run: |
+          set -x
+          test "$ACTION" = upgrade
+          test "$VERSION_CODE" = 5
+          test "$AUDIT" = approved
+          grep -q -- '--apk app.apk --deployment gray' "$SUNMI_STUB_LOG"
+          grep -q -- '--gray-msn MSN1 --gray-msn MSN2 --wait' "$SUNMI_STUB_LOG"
+          grep -q 'SUNMI_APP_ID=test-id' "$SUNMI_STUB_LOG"
+      - name: audit
+        id: audit
+        uses: ./audit
+        with:
+          packages: com.example.app
+          wait: true
+          version-code: "5"
+      - name: Check audit output
+        shell: bash
+        run: test "${{ steps.audit.outputs.status }}" = approved
+      - name: sync-listing
+        uses: ./sync-listing
+        with:
+          manifest: sunmi.toml
+          dry-run: true
+
+  real-cli:
+    name: setup with the real CLI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the CLI from source
+        run: cargo install --locked --git https://github.com/kduma-autoid/rs-sunmi-cli sunmi-cli --root "$RUNNER_TEMP/cli"
+      - name: setup (local binary)
+        id: local
+        uses: ./setup
+        with:
+          binary-path: ${{ runner.temp }}/cli/bin/sunmi
+          app-id: test-id
+          app-key: test-key
+      - name: Check installation
+        run: |
+          test -x "${{ steps.local.outputs.path }}"
+          sunmi --version
+          test "$SUNMI_APP_ID" = test-id
+      - name: Is there a CLI release?
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view --repo kduma-autoid/rs-sunmi-cli >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::kduma-autoid/rs-sunmi-cli has no release yet; skipping the download test"
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: setup (download from GitHub releases)
+        if: steps.release.outputs.exists == 'true'
+        id: download
+        uses: ./
+      - name: Check downloaded binary
+        if: steps.release.outputs.exists == 'true'
+        run: |
+          test -x "${{ steps.download.outputs.path }}"
+          "${{ steps.download.outputs.path }}" --version
