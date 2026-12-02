@@ -12,7 +12,8 @@ GitHub Actions for publishing Android apps to the **Sunmi App Store**. They use 
 
 `publish`, `sync-listing` and `audit` install the CLI themselves when `sunmi` is not on `PATH`.
 They download it from [GitHub releases](https://github.com/kduma-autoid/rs-sunmi-cli/releases) by default.
-To use the Serverless Registry instead, set `registry` plus `registry-token` (or `registry-oidc: true`).
+To use the Serverless Registry instead, set `registry`. A public package needs nothing else.
+For a private package, add `registry-token` or `registry-oidc: true`.
 
 The actions are versioned independently of the CLI. `@v1` follows the newest 1.x release of the actions.
 By default they install the **latest** CLI. Pin it with `version` for reproducible builds.
@@ -84,6 +85,17 @@ The app is described by a `sunmi.toml` manifest in the repository. See the
 
 ### From the Serverless Registry
 
+A public package needs no credentials:
+
+```yaml
+      - uses: kduma-autoid/sunmi-cli-action@v1
+        with:
+          version: ^0.1
+          registry: https://packages.example.com
+```
+
+A private package needs a read token, or GitHub OIDC (`registry-oidc: true` plus `permissions: id-token: write`):
+
 ```yaml
       - uses: kduma-autoid/sunmi-cli-action@v1
         with:
@@ -100,7 +112,7 @@ The app is described by a `sunmi.toml` manifest in the repository. See the
 |---|---|---|
 | `version` | `latest` | `latest`, an exact version, or (with `registry`) a constraint like `^0.1` |
 | `registry` | | Serverless Registry URL; empty = GitHub releases |
-| `registry-token` | | registry read token (not needed for public packages) |
+| `registry-token` | | registry read token; leave empty for a public package |
 | `registry-oidc` | `false` | authenticate to the registry with GitHub OIDC (`id-token: write`) |
 | `registry-oidc-project` | | OIDC project |
 | `package` | `tools/sunmi-cli` | registry package name |

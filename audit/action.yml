@@ -52,7 +52,7 @@ inputs:
     required: false
     default: ""
   registry-token:
-    description: "Registry read token."
+    description: "Registry read token; leave empty for a public package."
     required: false
     default: ""
   registry-oidc:
