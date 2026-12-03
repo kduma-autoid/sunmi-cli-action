@@ -154,7 +154,7 @@ Outputs: `version`, `path`.
 | `manifest` | `sunmi.toml` | app manifest |
 | `apk` | | APK to upload (overrides `release.apk`) |
 | `update-content` / `update-content-file` | | "what's new", 3–2500 characters |
-| `remarks` | | remarks for the reviewer, 10–200 characters |
+| `remarks` | | remarks for the reviewer, 10–200 characters; required unless set in the manifest (`release.remarks`) |
 | `deployment` | | `full` or `gray` |
 | `gray-msn` | | gray MSNs, comma or newline separated |
 | `gray-percent` | | gray percentage (percentage mode) |
